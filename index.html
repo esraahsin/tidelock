@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TideLock — Ocean Study</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; overflow: hidden; color: #edf8f3; background: #07131c; font-family: Arial, sans-serif; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  .shade { position: fixed; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgba(4,13,20,.65), transparent 60%), linear-gradient(0deg, rgba(4,13,20,.58), transparent 32%); }
+  .header { position: fixed; z-index: 2; top: 28px; left: 5vw; right: 5vw; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+  .brand { font-size: 14px; font-weight: 700; letter-spacing: .2em; }
+  .brand span { font-weight: 400; color: #a6c8c2; }
+  .sound { min-height: 44px; padding: 0 15px; color: #d4ede5; border: 1px solid #779d96; background: rgba(5,19,25,.65); font-size: 11px; font-weight: 700; letter-spacing: .1em; cursor: pointer; }
+  .sound:focus-visible { outline: 3px solid #e7c08d; outline-offset: 3px; }
+  .copy { position: fixed; z-index: 1; left: 8vw; top: 50%; transform: translateY(-50%); max-width: 420px; pointer-events: none; }
+  .eyebrow { color: #a6d3c9; font-size: 10px; font-weight: 700; letter-spacing: .2em; }
+  h1 { font-family: Georgia, serif; font-size: clamp(55px, 6vw, 82px); font-weight: 400; line-height: .9; letter-spacing: -.05em; margin: 24px 0; }
+  h1 em { color: #b9ded5; font-weight: 400; }
+  .copy p { color: #d2e0dc; line-height: 1.7; font-size: 14px; max-width: 280px; }
+  .footer { position: fixed; bottom: 25px; left: 5vw; right: 5vw; display: flex; justify-content: space-between; gap: 16px; color: #acc4bd; font-size: 10px; letter-spacing: .15em; text-transform: uppercase; }
+  #error { position: fixed; inset: auto 5vw 70px; color: #ffe0cb; background: #301b1b; padding: 14px; display: none; }
+  @media (max-width: 650px) { .header { top: 20px; } .copy { top: 22%; transform: none; left: 6vw; } h1 { font-size: clamp(55px, 14vw, 75px); } .copy p { max-width: 240px; } .footer span:last-child { display: none; } }
+</style>
+</head>
+<body>
+<div id="scene" aria-label="Animated 3D ocean with a boat at night"></div>
+<div class="shade"></div>
+<header class="header"><div class="brand">TIDE<span>LOCK</span></div><button class="sound" id="sound" aria-pressed="false">♪ &nbsp; SOUND OFF</button></header>
+<div class="copy"><div class="eyebrow">A CYBER ESCAPE EXPERIENCE &nbsp; · &nbsp; SCENE 01</div><h1>THE LAST<br><em>SIGNAL.</em></h1><p>Somewhere beyond the shore, a signal disappears into the night.</p></div>
+<footer class="footer"><span>● &nbsp; OCEAN SCENE STUDY</span><span>THE INVESTIGATION BEGINS SOON</span></footer>
+<div id="error" role="alert"></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.min.js"></script>
+<script>
+(() => {
+  const error = document.getElementById('error');
+  if (!window.THREE) { error.style.display='block'; error.textContent='Three.js could not load. Check your internet connection and reload.'; return; }
+  let renderer;
+  try { renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); }
+  catch (e) { error.style.display='block'; error.textContent='WebGL is unavailable in this browser. Try a modern browser with hardware acceleration.'; return; }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.1;
+  document.getElementById('scene').appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0x0c2330, 0.012);
+  const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, .1, 900);
+  scene.add(new THREE.HemisphereLight(0x93bac3, 0x09151c, 1.3));
+  const moonlight = new THREE.DirectionalLight(0xc3e1e6, 2.1); moonlight.position.set(-20, 50, -40); scene.add(moonlight);
+
+  // NIGHT SKY (unchanged)
+  const skyMaterial = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    uniforms: { uMoonDirection: { value: new THREE.Vector3(-0.40, 0.09, -0.91).normalize() }, uSkyTime: { value: 0 } },
+    vertexShader: `
+      varying vec3 vDirection;
+      void main() {
+        vDirection = normalize(position);
+        vec4 world = modelMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * viewMatrix * world;
+      }`,
+    fragmentShader: `
+      varying vec3 vDirection;
+      uniform vec3 uMoonDirection;
+      uniform float uSkyTime;
+      float hash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+      float noise(vec2 p) {
+        vec2 i=floor(p), f=fract(p), u=f*f*(3.0-2.0*f);
+        return mix(mix(hash(i),hash(i+vec2(1.0,0.0)),u.x),mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0,1.0)),u.x),u.y);
+      }
+      float fbm(vec2 p) {
+        float v=0.0, a=0.5;
+        for(int i=0;i<5;i++){v+=noise(p)*a;p=p*2.02+vec2(12.7,9.2);a*=0.5;}
+        return v;
+      }
+      void main() {
+        vec3 d=normalize(vDirection);
+        float h=clamp(d.y*2.0,0.0,1.0);
+        vec3 color=mix(vec3(0.09,0.17,0.22),vec3(0.009,0.023,0.051),pow(h,0.60));
+        vec3 moonDir=normalize(uMoonDirection);
+        float angle=acos(clamp(dot(d,moonDir),-1.0,1.0));
+        float glow=exp(-angle*17.0);
+        color+=vec3(0.26,0.32,0.34)*glow*0.55;
+        float moon=1.0-smoothstep(0.027,0.029,angle);
+        vec3 moonRight=normalize(cross(moonDir,vec3(0.0,1.0,0.0)));
+        vec3 moonUp=normalize(cross(moonRight,moonDir));
+        vec2 moonUV=vec2(dot(d,moonRight),dot(d,moonUp))/0.029;
+        float moonTexture=fbm(moonUV*3.5+vec2(14.0,7.0));
+        float largeFeatures=fbm(moonUV*1.8+vec2(4.0,12.0));
+        float moonShade=0.68+0.19*moonTexture+0.18*largeFeatures;
+        color=mix(color,vec3(0.88,0.90,0.83)*moonShade,moon);
+        vec2 skyUV=vec2(atan(d.z,d.x)*2.8, d.y*9.0);
+        vec2 drift=vec2(uSkyTime*0.014, uSkyTime*0.0025);
+        float broad=fbm(skyUV*2.0 + drift + vec2(8.0,3.0));
+        float detail=fbm(skyUV*4.5 - drift*0.6 + vec2(1.5,12.0));
+        float cloudShape=broad*0.72 + detail*0.28;
+        float cloudMask=smoothstep(0.37,0.61,cloudShape) * smoothstep(-0.005,0.035,d.y);
+        vec3 cloudColor=mix(vec3(0.12,0.16,0.19),vec3(0.34,0.38,0.40),clamp(glow*0.85+0.25,0.0,1.0));
+        color=mix(color,cloudColor,cloudMask*0.76*(1.0-moon*0.72));
+        vec2 starGrid=vec2(atan(d.z,d.x)*190.0,asin(clamp(d.y,-1.0,1.0))*190.0);
+        vec2 starId=floor(starGrid);
+        float starSeed=hash(starId);
+        vec2 starCenter=vec2(0.20+0.60*hash(starId+vec2(7.1,3.4)), 0.20+0.60*hash(starId+vec2(2.5,9.7)));
+        float point=length(fract(starGrid)-starCenter);
+        float stars=step(0.971,starSeed)*(1.0-smoothstep(0.035,0.14,point));
+        float twinkle=0.65+0.35*sin(uSkyTime*(0.7+starSeed)+starSeed*80.0);
+        color+=vec3(0.72,0.79,0.78)*stars*twinkle*0.65*(1.0-cloudMask*0.75)*smoothstep(0.0,0.06,d.y)*(1.0-moon);
+        gl_FragColor=vec4(color,1.0);
+      }`
+  });
+  scene.add(new THREE.Mesh(new THREE.SphereGeometry(750, 48, 32), skyMaterial));
+
+  // OCEAN: Gerstner waves (sharp crests, broad troughs, horizontal motion).
+  // The same wave table drives the shader and the boat, so they always agree.
+  // [direction angle (deg), amplitude, wavelength, steepness]
+  const WAVE_DEF = [[25,.70,40,1.0],[-18,.42,25,.95],[62,.26,15,.85],[-50,.15,9.5,.75],[12,.08,6.8,.65],[-75,.05,5.4,.55]];
+  const NW = WAVE_DEF.length, SPEED = 0.5;
+  const W = WAVE_DEF.map(([a,A,L,s]) => { const r=a*Math.PI/180, k=2*Math.PI/L;
+    return { dx:Math.cos(r), dz:Math.sin(r), A, L, s, k, om:Math.sqrt(9.8*k)*SPEED, q:s/(k*A*NW) }; });
+
+  const uniforms = {
+    uTime: { value: 0 },
+    uWave: { value: W.map(w => new THREE.Vector4(w.dx, w.dz, w.A, w.L)) },
+    uSteep: { value: W.map(w => w.s) },
+    uMoon: { value: skyMaterial.uniforms.uMoonDirection.value }
+  };
+  const oceanGeometry = new THREE.PlaneGeometry(240, 240, 340, 340);
+  oceanGeometry.rotateX(-Math.PI / 2);
+
+  const oceanMaterial = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: `
+      #define NW ${NW}
+      uniform float uTime;
+      uniform vec4 uWave[NW];
+      uniform float uSteep[NW];
+      varying vec3 vWorld;
+      varying vec3 vNormal;
+      varying float vHeight;
+      varying float vJac;
+      void main() {
+        vec2 p0 = position.xz;
+        vec3 p = vec3(p0.x, 0.0, p0.y);
+        vec3 n = vec3(0.0, 1.0, 0.0);
+        for (int i = 0; i < NW; i++) {
+          vec2 d = uWave[i].xy; float A = uWave[i].z;
+          float k = 6.28318 / uWave[i].w;
+          float th = k * dot(d, p0) - sqrt(9.8 * k) * ${SPEED.toFixed(2)} * uTime;
+          float s = sin(th), c = cos(th);
+          float q = uSteep[i] / (k * A * float(NW));
+          p.x += q * A * d.x * c; p.z += q * A * d.y * c; p.y += A * s;
+          n.x -= d.x * k * A * c; n.z -= d.y * k * A * c; n.y -= q * k * A * s;
+        }
+        vJac = n.y;                 // small value = crest is pinching = foam
+        vNormal = normalize(n);
+        vHeight = p.y;
+        vWorld = (modelMatrix * vec4(p, 1.0)).xyz;
+        gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
+      }`,
+    fragmentShader: `
+      uniform float uTime;
+      uniform vec3 uMoon;
+      varying vec3 vWorld;
+      varying vec3 vNormal;
+      varying float vHeight;
+      varying float vJac;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+      float noise(vec2 p) {
+        vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+      }
+      float fbm(vec2 p) {
+        float v = 0.0, a = 0.5; mat2 r = mat2(0.8, -0.6, 0.6, 0.8);
+        for (int i = 0; i < 4; i++) { v += a * noise(p); p = r * p * 2.03; a *= 0.5; }
+        return v;
+      }
+      // Small wind ripples riding on top of the big swell (procedural, no texture).
+      float ripple(vec2 p) {
+        float t = uTime;
+        return noise(p * 0.8 + vec2(t * 0.10, t * 0.06)) * 0.55
+             + noise(p * 1.9 + vec2(-t * 0.14, t * 0.09)) * 0.30
+             + noise(p * 4.3 + vec2(t * 0.20, -t * 0.15)) * 0.15;
+      }
+      void main() {
+        vec2 p = vWorld.xz;
+        vec3 V = cameraPosition - vWorld;
+        float dist = length(V); V /= dist;
+        float fade = 1.0 - smoothstep(40.0, 170.0, dist);
+
+        vec2 q = p * vec2(1.0, 1.6);
+        float e = 0.06, h0 = ripple(q);
+        vec2 g = vec2(ripple(q + vec2(e, 0.0)) - h0, ripple(q + vec2(0.0, e)) - h0) / e;
+        vec3 base = normalize(mix(vNormal, vec3(0.0, 1.0, 0.0), smoothstep(60.0, 220.0, dist) * 0.6));
+        vec3 n = normalize(base + vec3(-g.x, 0.0, -g.y) * 0.22 * fade);
+
+        float ndv = max(dot(n, V), 0.0);
+        float fresnel = pow(1.0 - ndv, 2.6);
+        vec3 R = reflect(-V, n); R.y = abs(R.y);
+        float m = max(dot(R, normalize(uMoon)), 0.0);
+
+        vec3 deep = vec3(0.012, 0.072, 0.10);
+        vec3 reflectedSky = mix(vec3(0.19, 0.35, 0.40), vec3(0.07, 0.15, 0.19), clamp(R.y * 1.6, 0.0, 1.0));
+        vec3 color = mix(deep, reflectedSky, 0.18 + fresnel * 0.58);
+
+        // Light scattering through thin crests: teal glow where the water is high.
+        float sss = smoothstep(0.05, 1.0, vHeight) * (0.3 + 0.7 * pow(1.0 - ndv, 1.5));
+        color += vec3(0.02, 0.17, 0.18) * sss * 0.55;
+        // Troughs a little darker, crests a little lighter: gives the swell its volume.
+        color *= mix(0.80, 1.0, smoothstep(-0.9, 0.7, vHeight));
+
+        // Moon glitter exactly under the moon, plus a soft broad sheen.
+        color += vec3(0.65, 0.77, 0.75) * (pow(m, 700.0) * 2.4 + pow(m, 90.0) * 0.28);
+        color += vec3(0.20, 0.30, 0.31) * pow(m, 12.0) * 0.20;
+
+        // Foam where crests pinch together, broken up by moving noise.
+        float pinch = smoothstep(0.58, 0.34, vJac);
+        float ft = fbm(p * 1.7 + vec2(uTime * 0.10, -uTime * 0.07)) * 0.65 + fbm(p * 4.0 + vec2(-uTime * 0.12, uTime * 0.10)) * 0.35;
+        float foam = pinch * smoothstep(0.36, 0.68, ft);
+        color = mix(color, vec3(0.52, 0.64, 0.63), clamp(foam, 0.0, 1.0) * 0.6);
+
+        float fog = 1.0 - exp(-0.00011 * dist * dist);
+        color = mix(color, vec3(0.045, 0.105, 0.14), clamp(fog, 0.0, 1.0));
+        gl_FragColor = vec4(color, 1.0);
+      }`
+  });
+  scene.add(new THREE.Mesh(oceanGeometry, oceanMaterial));
+
+  // JS twin of the vertex shader: height of the surface at a world point.
+  function wave(x, z, t) {
+    let px = x, pz = z;
+    for (let it = 0; it < 3; it++) { // find the rest point that ends up under (x, z)
+      let dx = 0, dz = 0;
+      for (const w of W) { const c = Math.cos(w.k*(w.dx*px + w.dz*pz) - w.om*t); dx += w.q*w.A*w.dx*c; dz += w.q*w.A*w.dz*c; }
+      px = x - dx; pz = z - dz;
+    }
+    let y = 0;
+    for (const w of W) y += w.A * Math.sin(w.k*(w.dx*px + w.dz*pz) - w.om*t);
+    return y;
+  }
+
+  // BOAT (unchanged)
+  const boat = new THREE.Group(); scene.add(boat);
+  const mat = (c, rough=.78, metal=.05) => new THREE.MeshStandardMaterial({ color:c, roughness:rough, metalness:metal });
+  const hullMat=mat(0xbac8be), deckMat=mat(0xb7c4bd), cabinMat=mat(0xd4ddd2), glass=mat(0x426d76,.24,.2), rail=mat(0x9eb0a8,.45,.4), orange=mat(0xbd8051);
+  function box(w,h,d,material,x,y,z,parent=boat){let m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);m.position.set(x,y,z);parent.add(m);return m;}
+  const top=[[-3,0.5,-1.1],[1.9,0.5,-1.1],[3.6,.63,0],[1.9,.5,1.1],[-3,.5,1.1]];
+  const bottom=[[-2.7,-.55,-.7],[1.65,-.55,-.7],[3.1,-.22,0],[1.65,-.55,.7],[-2.7,-.55,.7]];
+  const positions=[]; for(let i=0;i<5;i++){let j=(i+1)%5;positions.push(...top[i],...bottom[i],...top[j],...top[j],...bottom[i],...bottom[j]);}
+  const hg=new THREE.BufferGeometry(); hg.setAttribute('position',new THREE.Float32BufferAttribute(positions,3)); hg.computeVertexNormals(); const hull=new THREE.Mesh(hg,hullMat); hull.material.side=THREE.DoubleSide; boat.add(hull);
+  const deckShape=new THREE.Shape();deckShape.moveTo(-3,-1.1);deckShape.lineTo(1.9,-1.1);deckShape.lineTo(3.6,0);deckShape.lineTo(1.9,1.1);deckShape.lineTo(-3,1.1);deckShape.closePath();
+  const dg=new THREE.ShapeGeometry(deckShape);dg.rotateX(-Math.PI/2);const deck=new THREE.Mesh(dg,deckMat);deck.position.y=.52;deck.material.side=THREE.DoubleSide;boat.add(deck);
+  box(2.3,1.12,1.55,cabinMat,-.65,1.08,0);box(2.55,.14,1.78,cabinMat,-.65,1.7,0);
+  box(1.55,.52,.025,glass,-.65,1.15,-.79);box(1.55,.52,.025,glass,-.65,1.15,.79);box(.025,.52,1.08,glass,.51,1.15,0);
+  box(4.6,.09,.035,orange,-.35,.35,-1.05);box(4.6,.09,.035,orange,-.35,.35,1.05);
+  for(const z of [-.92,.92]){box(.045,.72,.045,rail,1.45,.88,z);box(.045,.72,.045,rail,2.15,.88,z*.72);box(1.0,.045,.045,rail,1.75,1.22,z*.85);}
+  box(.05,1.1,.05,rail,-.8,2.25,0);box(.7,.04,.04,rail,-.8,2.52,0);
+  const lamp=new THREE.Mesh(new THREE.SphereGeometry(.07,12,8),new THREE.MeshBasicMaterial({color:0xffce88}));lamp.position.set(-.8,2.82,0);boat.add(lamp);
+  const beacon=new THREE.PointLight(0xffbb77,1.1,6);beacon.position.copy(lamp.position);boat.add(beacon);
+
+  // SOUND (unchanged): synthesized locally, starts on click.
+  let ctx=null, gain=null, soundOn=false;
+  const soundButton=document.getElementById('sound');
+  soundButton.addEventListener('click', async () => { try {
+    if(!ctx){ ctx=new (window.AudioContext||window.webkitAudioContext)(); const buf=ctx.createBuffer(1,ctx.sampleRate*4,ctx.sampleRate); const d=buf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+      const src=ctx.createBufferSource();src.buffer=buf;src.loop=true;const filter=ctx.createBiquadFilter();filter.type='lowpass';filter.frequency.value=380;const swell=ctx.createGain();swell.gain.value=.23;gain=ctx.createGain();gain.gain.value=0;src.connect(filter).connect(swell).connect(gain).connect(ctx.destination);const lfo=ctx.createOscillator(),depth=ctx.createGain();lfo.frequency.value=.12;depth.gain.value=.1;lfo.connect(depth).connect(swell.gain);lfo.start();src.start(); }
+    if(ctx.state==='suspended')await ctx.resume();soundOn=!soundOn;gain.gain.setTargetAtTime(soundOn?.38:0,ctx.currentTime,.2);soundButton.textContent=soundOn?'♪  SOUND ON':'♪  SOUND OFF';soundButton.setAttribute('aria-pressed',String(soundOn));
+  } catch(e){soundButton.textContent='SOUND UNAVAILABLE';soundButton.disabled=true;} });
+
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  function resize(){ const mobile=innerWidth<650;skyMaterial.uniforms.uMoonDirection.value.set(mobile ? -0.465 : -0.40, mobile ? 0.016 : 0.09, -0.91).normalize();renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.position.set(mobile?15:20,mobile?10:10,mobile?30:29);camera.lookAt(mobile?-1:-4,1.8,0);camera.updateProjectionMatrix(); }
+  window.addEventListener('resize',resize);resize();
+  const clock=new THREE.Clock(); let t=0;
+  function render(){ requestAnimationFrame(render);if(!reduce.matches)t+=Math.min(clock.getDelta(),.05);else clock.getDelta();uniforms.uTime.value=t;skyMaterial.uniforms.uSkyTime.value=t;
+    const e=.15, h=wave(0,0,t), sx=(wave(e,0,t)-wave(-e,0,t))/(2*e), sz=(wave(0,e,t)-wave(0,-e,t))/(2*e);
+    boat.position.y=h+.25;boat.rotation.z=Math.atan(sx);boat.rotation.x=-Math.atan(sz);boat.rotation.y=-.12;
+    renderer.render(scene,camera);
+  }render();
+})();
+</script>
+<script src="case01.js"></script>
+<script src="case02.js"></script>
+<script src="case03.js"></script>
+<link rel="stylesheet" href="case-design.css">
+</body>
+</html>
