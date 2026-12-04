@@ -116,10 +116,3 @@ Sélectionner :
 3. **Revoke, preserve and verify**.
 
 Cliquer sur **Submit findings**. Le nom du compte `INTERN-04` ne suffit pas à identifier la personne ayant effectué l'écriture : il identifie une session présentée. Dans ce scénario fictif, l'examen des caméras et l'entretien corroborent la présence et le rôle de l'opérateur **L. Vale** au terminal. La réponse appropriée est de révoquer la session concernée, préserver les éléments et vérifier les faits, plutôt que de conclure à partir du seul nom du compte.
-
-## 4. Accès et remise au jury
-
-- **Jeu :** https://tidelock-nuitdinfo.netlify.app/
-- **Ce document :** une fois `DOCUMENTATION.md` ajouté à la racine du dépôt et le déploiement Netlify terminé, il devrait être accessible à https://tidelock-nuitdinfo.netlify.app/DOCUMENTATION.md . Vérifier ce lien sans connexion avant de le communiquer au jury.
-
-Avant la remise, ouvrir les deux liens dans une fenêtre privée, parcourir les trois cas et vérifier que le site reste disponible. Si les ressources chargées depuis le CDN ou WebGL ne sont pas disponibles, la scène océanique peut ne pas fonctionner.
