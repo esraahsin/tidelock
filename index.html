@@ -30,6 +30,7 @@
 <header class="header"><div class="brand">TIDE<span>LOCK</span></div><button class="sound" id="sound" aria-pressed="false">♪ &nbsp; SOUND OFF</button></header>
 <div class="copy"><div class="eyebrow">A CYBER ESCAPE EXPERIENCE &nbsp; · &nbsp; SCENE 01</div><h1>THE LAST<br><em>SIGNAL.</em></h1><p>Somewhere beyond the shore, a signal disappears into the night.</p></div>
 <footer class="footer"><span>● &nbsp; OCEAN SCENE STUDY</span><span>THE INVESTIGATION BEGINS SOON</span></footer>
+<span class="team-tag">Couldn't Think of a Name</span>
 <div id="error" role="alert"></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.min.js"></script>
 <script>
@@ -278,7 +279,9 @@
     const e=.15, h=wave(0,0,t), sx=(wave(e,0,t)-wave(-e,0,t))/(2*e), sz=(wave(0,e,t)-wave(0,-e,t))/(2*e);
     boat.position.y=h+.25;boat.rotation.z=Math.atan(sx);boat.rotation.x=-Math.atan(sz);boat.rotation.y=-.12;
     renderer.render(scene,camera);
+
   }render();
+  
 })();
 </script>
 <script src="case01.js"></script>

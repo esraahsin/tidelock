@@ -10,7 +10,7 @@ L'histoire, les personnages, les données et les incidents sont fictifs. Aucune 
 
 **Application :** https://tidelock-nuitdinfo.netlify.app/
 
-**Code source :** https://github.com/esraahsin/tidelock (si le dépôt est privé, il n'est pas nécessaire pour jouer ni pour consulter le présent document).
+
 
 ## 2. Fonctionnement
 
